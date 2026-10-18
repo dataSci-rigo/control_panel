@@ -13,7 +13,7 @@ import os
 import subprocess
 from datetime import date, timedelta
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, abort, jsonify, render_template, request, send_file
 
 # VM/GitHub repo directory is lowercase "fidata"; local dev checkout is "fiData"
 _FIDATA_DIR = next(
@@ -106,6 +106,20 @@ def dashboard(week_date: str | None = None):
         holdings=holdings, sectors=sectors.get("by_gics", []),
         prev_week=prev_week, next_week=next_week, jobs=JOBS,
     )
+
+
+@fidata_bp.route("/weekly_input.json")
+def weekly_input():
+    """The facts bundle the weekly review is written from — offered as a
+    download so it can be handed to a Claude session from a phone (Tailscale)
+    without shell access. Written by fiData's weekly job and by
+    weekly_input.py."""
+    path = os.path.join(_DATA_DIR, "weekly_input.json")
+    if not os.path.exists(path):
+        abort(404, "no weekly_input.json yet — run fiData's weekly review "
+                   "or `python weekly_input.py`")
+    return send_file(path, mimetype="application/json", as_attachment=True,
+                     download_name="weekly_input.json")
 
 
 @fidata_bp.route("/api/status")

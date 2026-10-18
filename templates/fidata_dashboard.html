@@ -87,6 +87,11 @@
   <span>Week of {{ week_date }}</span>
   {% if next_week %}<a href="{{ url_for('fidata.dashboard', week_date=next_week) }}">later &rarr;</a>{% endif %}
 </div>
+<p style="margin:-.25rem 0 1rem; font-size:.8rem">
+  <a href="{{ url_for('fidata.weekly_input') }}">⬇ weekly_input.json</a>
+  <span style="color:#64748b">— the facts bundle; hand it to Claude with
+    fiData/prompts/weekly_review.md for the full written review</span>
+</p>
 
 {# ── Holdings ── #}
 <div class="card">

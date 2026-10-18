@@ -111,6 +111,7 @@ PROGRAMS = [
     {"id": "franklin",       "label": "Franklin"},
     {"id": "wpi",            "label": "Willpower"},
     {"id": "adhd",           "label": "ADHD"},
+    {"id": "sms",            "label": "SMS (accountability)"},
 ]
 
 SERVICES = [
