@@ -1,0 +1,15 @@
+# Laptop only (the VM's app-claude-meter comes from env_sync's service registry).
+# Install: ln -s ~/Documents/panel/systemd/claude-meter.service ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now claude-meter
+#          python claude_meter.py hook on
+[Unit]
+Description=Claude API meter (records Anthropic calls from hooked conda envs, 127.0.0.1:8791)
+
+[Service]
+WorkingDirectory=/home/ai1/Documents/panel
+ExecStart=/home/ai1/anaconda3/envs/p312/bin/python claude_meter.py serve
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

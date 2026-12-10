@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude API Usage</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f172a; color: #e2e8f0; font-family: -apple-system, sans-serif;
+         min-height: 100vh; padding: 1rem; max-width: 1100px; margin: 0 auto; }
+  a { color: #38bdf8; text-decoration: none; }
+  h1 { color: #38bdf8; font-size: 1.25rem; margin-bottom: .25rem; letter-spacing: .05em; }
+  h2 { color: #7dd3fc; font-size: .95rem; margin-bottom: .6rem; }
+  .sub { color: #64748b; font-size: .82rem; margin-bottom: 1rem; }
+  .card { background: #1e293b; border-radius: 10px; padding: 1rem; border: 1px solid #334155;
+          margin-bottom: .75rem; overflow-x: auto; }
+  .stats { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+  .stat { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: .75rem 1rem; min-width: 140px; }
+  .stat .v { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .k { color: #94a3b8; font-size: .78rem; }
+  .days { display: flex; gap: .4rem; margin-bottom: .75rem; flex-wrap: wrap; }
+  .days button { background: #1e293b; color: #7dd3fc; border: 1px solid #334155; border-radius: 6px;
+                 padding: .3rem .7rem; font-size: .8rem; cursor: pointer; }
+  .days button.on { background: #0c4a6e; color: #e0f2fe; }
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  th { text-align: left; color: #64748b; font-weight: 600; padding: .4rem .35rem;
+       border-bottom: 1px solid #334155; white-space: nowrap; }
+  td { padding: .45rem .35rem; border-bottom: 1px solid #263244; vertical-align: top; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.feat { color: #cbd5e1; max-width: 26rem; }
+  .bad { color: #f87171; }
+  .warn { background: #422006; color: #fde68a; border: 1px solid #854d0e; border-radius: 8px;
+          padding: .6rem .8rem; font-size: .82rem; margin-bottom: .75rem; }
+  .muted { color: #64748b; }
+</style>
+</head>
+<body>
+<p class="sub"><a href="/">← Control panel</a></p>
+<h1>Claude API usage <span class="muted" id="host"></span></h1>
+<p class="sub">Every Anthropic call made on this machine, recorded by the Claude API meter. Costs are list prices.</p>
+<div id="warn"></div>
+<div class="days" id="days"></div>
+<div class="stats" id="stats"></div>
+<div class="card"><h2>By service and model</h2><div id="by-service"></div></div>
+<div class="card"><h2>By feature <span class="muted">(start of the system prompt)</span></h2><div id="features"></div></div>
+<div class="card"><h2>By day</h2><div id="by-day"></div></div>
+<div class="card"><h2>Errors</h2><div id="errors"></div></div>
+<div class="card"><h2>Latest calls</h2><div id="recent"></div></div>
+<script>
+const RANGES = [[1, "24 h"], [7, "7 days"], [30, "30 days"], [90, "90 days"]];
+let days = 7;
+try { days = Number(localStorage.getItem("claudeUsageDays")) || 7; } catch (e) {}
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const usd = v => "$" + Number(v || 0).toFixed(Number(v) >= 1 ? 2 : 4);
+const num = v => Number(v || 0).toLocaleString();
+const when = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+
+function table(rows, cols) {
+  if (!rows.length) return '<p class="muted">Nothing in this period.</p>';
+  let h = "<table><tr>" + cols.map(c => `<th class="${c[2] || ""}">${c[1]}</th>`).join("") + "</tr>";
+  for (const r of rows) h += "<tr>" + cols.map(c => `<td class="${c[2] || ""}">${c[3] ? c[3](r[c[0]], r) : esc(r[c[0]])}</td>`).join("") + "</tr>";
+  return h + "</table>";
+}
+
+async function load() {
+  document.getElementById("days").innerHTML = RANGES.map(([d, l]) =>
+    `<button class="${d === days ? "on" : ""}" onclick="setDays(${d})">${l}</button>`).join("");
+  let d;
+  try { d = await (await fetch("api/usage?days=" + days)).json(); }
+  catch (e) { document.getElementById("warn").innerHTML = '<div class="warn">Could not load usage.</div>'; return; }
+  document.getElementById("host").textContent = d.host ? "· " + d.host : "";
+  document.getElementById("warn").innerHTML = d.metering ? "" :
+    '<div class="warn">The meter is not answering, so new calls are not being recorded '
+    + '(and, if the VM drop-in is on, the apps\' Claude calls are failing). Check app-claude-meter.</div>';
+  const errs = d.errors.reduce((a, r) => a + r.n, 0);
+  document.getElementById("stats").innerHTML = [
+    [usd(d.cost), "spent"], [num(d.calls), "calls"], [num(errs), "failed calls"],
+    ...((d.blocked || []).length ? [[num(d.blocked_calls), "blocked: " + d.blocked.join(", ")]] : []),
+    [d.tracking_since ? when(d.tracking_since) : "not yet", "tracking since"],
+  ].map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
+  document.getElementById("by-service").innerHTML = table(d.by_service, [
+    ["service", "Service"], ["model", "Model"], ["calls", "Calls", "n", num],
+    ["errors", "Failed", "n", v => v ? `<span class="bad">${num(v)}</span>` : "0"],
+    ["input", "Input", "n", num], ["cache_read", "Cache read", "n", num], ["output", "Output", "n", num],
+    ["cost", "Cost", "n", usd]]);
+  document.getElementById("features").innerHTML = table(d.features, [
+    ["service", "Service"], ["feature", "Feature", "feat", v => esc(v) || '<span class="muted">(no system prompt)</span>'],
+    ["model", "Model"], ["calls", "Calls", "n", num], ["avg_in", "Avg in", "n", num], ["avg_out", "Avg out", "n", num],
+    ["cost", "Cost", "n", usd]]);
+  document.getElementById("by-day").innerHTML = table(d.by_day, [
+    ["day", "Day"], ["calls", "Calls", "n", num], ["cost", "Cost", "n", usd]]);
+  document.getElementById("errors").innerHTML = table(d.errors, [
+    ["last_ts", "Last", "", when], ["service", "Service"], ["model", "Model"], ["status", "Status", "n"],
+    ["n", "Count", "n", num], ["error", "Error", "feat"]]);
+  document.getElementById("recent").innerHTML = table(d.recent.map(r => ({...r, service: r.unit})), [
+    ["ts", "When", "", when], ["unit", "Service", "", (v, r) => esc((v || "?").replace(/^app-/, "").replace(/\.service$/, "")) + ` <span class="muted">${esc(r.proc)}</span>`],
+    ["model", "Model"], ["status", "Status", "n", v => v >= 400 ? `<span class="bad">${v}</span>` : v],
+    ["input_tokens", "In", "n", num], ["output_tokens", "Out", "n", num], ["cost", "Cost", "n", usd],
+    ["ms", "ms", "n", num]]);
+}
+
+function setDays(d) {
+  days = d;
+  try { localStorage.setItem("claudeUsageDays", String(d)); } catch (e) {}
+  load();
+}
+load();
+</script>
+</body>
+</html>

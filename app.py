@@ -90,6 +90,13 @@ except Exception as _e:
     import logging
     logging.getLogger(__name__).warning("STM blueprint unavailable: %s", _e)
 
+try:
+    from claude_routes import claude_bp
+    app.register_blueprint(claude_bp, url_prefix="/claude")
+except Exception as _e:
+    import logging
+    logging.getLogger(__name__).warning("Claude usage blueprint unavailable: %s", _e)
+
 PORT = int(os.environ.get("CONTROL_PANEL_PORT", 9000))
 
 # Franklin's web dashboard (todo_list/franklin/web.py) is an on-demand Flask
@@ -130,6 +137,7 @@ SERVICES = [
     {"id": "hab7bot-api", "label": "Compass API (7 Habits planner)", "path": None, "port": 8010},
     {"id": "hab7bot-bot", "label": "Compass Telegram Bot",           "path": None},
     {"id": "hab7bot-web", "label": "Compass Web",                    "path": None, "port": 3000},
+    {"id": "claude-meter", "label": "Claude API meter (all Claude calls pass through it)", "path": "/claude/"},
 ]
 
 # Sub-page dashboards served by the panel itself (no separate systemd service)
@@ -143,6 +151,7 @@ DASHBOARDS = [
     {"label": "fiData Weekly Review", "path": "/fidata/"},
     {"label": "fiData Positions", "path": "/positions/"},
     {"label": "STM Bulk Import", "path": "/stm/"},
+    {"label": "Claude API usage", "path": "/claude/"},
 ]
 
 
